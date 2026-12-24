@@ -1,0 +1,20 @@
+@font-face { font-family: Bowlby; src: url(fonts/bowlby.woff2) format('woff2'); font-display: block; }
+@font-face { font-family: Atkinson; src: url(fonts/atkinson.woff2) format('woff2'); font-weight: 400; font-display: block; }
+@font-face { font-family: Atkinson; src: url(fonts/atkinson-bold.woff2) format('woff2'); font-weight: 700; font-display: block; }
+:root {
+  --pine: #14614a; --pine-deep: #0c4535; --ink: #241623; --paper: #f7f9f5;
+  --berry: #cf2350; --mustard: #f4b92f; --sky: #a9d8ee;
+}
+* { box-sizing: border-box; margin: 0; }
+body { font-family: Atkinson, Verdana, sans-serif; color: var(--ink); }
+h1, h2, .big { font-family: Bowlby, Atkinson, sans-serif; font-weight: 400; line-height: 1.05; }
+button, input { font: inherit; color: inherit; }
+button { cursor: pointer; }
+.num { font-variant-numeric: tabular-nums; }
+.team-art { display: block; overflow: visible; }
+
+/* A jukebox title strip: white card, coloured band through the middle */
+.strip { position: relative; display: flex; align-items: center; background: #fff; border: 0.15em solid var(--ink); text-align: left; width: 100%; }
+.strip .key { flex: none; align-self: stretch; display: grid; place-items: center; width: 2.4em; background: var(--band); border-right: 0.15em solid var(--ink); font-family: Bowlby; }
+.strip .txt { padding: 0.45em 0.7em; font-weight: 700; line-height: 1.15; }
+.k0 { --band: #f4b92f; } .k1 { --band: #a9d8ee; } .k2 { --band: #f5a3b5; } .k3 { --band: #a8d9a0; } .k4 { --band: #d3c1ef; } .k5 { --band: #f6c39a; }

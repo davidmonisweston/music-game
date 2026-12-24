@@ -1,0 +1,217 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#14614a">
+<title>Needle Drop</title>
+<link rel="stylesheet" href="base.css">
+<style>
+html { font-size: 125%; } /* 20px, and it still follows the phone's own text size */
+body { background: var(--paper); min-height: 100dvh; display: flex; flex-direction: column; }
+header { background: var(--pine); color: #fff; padding: .6rem 1rem; display: flex; align-items: center; gap: .7rem; min-height: 3.4rem; }
+header .team-art { width: 2.3rem; height: 2.3rem; flex: none; }
+header b { flex: 1; overflow-wrap: anywhere; line-height: 1.1; }
+header .num { font-weight: 700; font-size: 1.2rem; white-space: nowrap; }
+main { flex: 1; padding: 1.1rem 1rem 1.5rem; max-width: 34rem; width: 100%; margin: 0 auto; display: flex; flex-direction: column; gap: 1rem; }
+h1 { font-size: 1.85rem; } h2 { font-size: 1.35rem; }
+p { line-height: 1.4; }
+.btn { width: 100%; min-height: 3.6rem; padding: .6rem 1rem; font-weight: 700; font-size: 1.2rem; border: 3px solid var(--ink); background: #fff; }
+.btn.main { background: var(--berry); color: #fff; }
+.btn:disabled { background: #dfe3dd; color: #59525a; border-color: #8b858a; cursor: default; }
+:focus-visible { outline: 4px solid #2b6fc2; outline-offset: 2px; }
+label { font-weight: 700; }
+input[type=text] { width: 100%; font-size: 1.3rem; min-height: 3.6rem; padding: .5rem .8rem; border: 3px solid var(--ink); background: #fff; margin-top: .4rem; border-radius: 0; }
+.looks { display: grid; grid-template-columns: repeat(4, 1fr); gap: .4rem .5rem; }
+.looks button { background: none; border: 4px solid transparent; padding: .8rem .6rem .3rem; }
+.looks button[aria-pressed=true] { border-color: var(--berry); background: #fff; }
+.looks button:disabled { opacity: .22; }
+.strip { font-size: 1.2rem; min-height: 3.7rem; padding: 0; }
+.strip[aria-pressed=true] { outline: 5px solid var(--berry); outline-offset: 1px; }
+.strip[aria-pressed=true] .key { background: var(--berry); color: #fff; }
+.list { display: grid; gap: .8rem; }
+.dock { position: sticky; bottom: 0; background: var(--paper); padding: .7rem 0 .4rem; margin-top: auto; }
+.year { font-size: 5rem; text-align: center; }
+.steps { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: .5rem; } .steps .btn { padding: .4rem 0; }
+.ordering { gap: .55rem; } .ordering .strip { font-size: 1.1rem; min-height: 3.2rem; }
+input[type=range] { width: 100%; height: 3.2rem; accent-color: var(--berry); }
+.ends { display: flex; justify-content: space-between; margin-top: -.6rem; }
+.err { color: #a3123a; font-weight: 700; }
+.err:empty { display: none; }
+.centre { text-align: center; align-items: center; justify-content: center; }
+.centre .team-art { width: 9rem; height: 9rem; margin: 2.2rem auto 1rem; }
+.points { font-size: 4rem; }
+.picked { border: 3px solid var(--ink); background: #fff; padding: .8rem 1rem; width: 100%; font-weight: 700; font-size: 1.2rem; }
+#lost { background: var(--mustard); padding: .7rem 1rem; font-weight: 700; }
+@media (prefers-reduced-motion: no-preference) {
+  .good .team-art { animation: hop .5s ease-out 3; } .bad .team-art { animation: tip 1.1s cubic-bezier(.5,0,.9,.6) forwards; }
+  @keyframes hop { 50% { transform: translateY(-1.5rem) rotate(8deg); } }
+  @keyframes tip { 40% { transform: rotate(-14deg); } to { transform: rotate(96deg) translate(1rem, -1rem); } }
+}
+</style>
+</head>
+<body>
+<div id="lost" hidden role="status">Lost touch with the game. Trying to reconnect…</div>
+<header id="top"><b>Needle Drop</b></header>
+<main id="main"></main>
+<script src="records.js"></script>
+<script>
+const $ = s => document.querySelector(s);
+const main = $('#main');
+let id = null, S = null, shownKey = '', pick, look = null, wake = null, sending = false;
+try { id = localStorage.getItem('team'); } catch {}
+const post = async (action, body = {}) => (await fetch('api/phone/' + action, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id, ...body }) })).json();
+const remember = v => { id = v; try { localStorage.setItem('team', v); } catch {} };
+const keepAwake = async () => { try { if (!wake && navigator.wakeLock) { wake = await navigator.wakeLock.request('screen'); wake.addEventListener('release', () => { wake = null; }); } } catch {} };
+document.addEventListener('visibilitychange', () => { if (!document.hidden) { poll(); if (id) keepAwake(); } });
+document.addEventListener('click', () => { if (id) keepAwake(); });
+
+let fails = 0, polling = null, again = false;
+async function poll() {
+  if (polling) { again = true; return polling; }
+  return polling = fetchState().finally(() => { polling = null; if (again) { again = false; poll(); } });
+}
+async function fetchState() {
+  try {
+    const r = await fetch('api/state?id=' + encodeURIComponent(id || ''), { cache: 'no-store', signal: AbortSignal.timeout(6000) });
+    if (!r.ok) throw 0;
+    S = await r.json(); fails = 0; $('#lost').hidden = true; render();
+  } catch { if (++fails > 2) $('#lost').hidden = false; }
+}
+setInterval(poll, 1000); poll();
+
+function render() {
+  const me = S.me;
+  if (!me) return joinPage();
+  $('#top').innerHTML = `${recordArt(me.look)}<b>${esc(me.name)}</b><span class="num">${S.phase === 'reveal' || S.phase === 'race' ? '' : me.score + ' points'}</span>`;
+  const locked = me.lock !== undefined;
+  const key = [S.key, locked, S.round && S.teams.length && me.jokerUsed].join('|');
+  const newQuestion = !shownKey.startsWith(S.key + '|');
+  if (key !== shownKey) {
+    if (newQuestion) { pick = me.draft; if (S.q && S.q.type === 'order' && !pick) pick = []; if (S.q && S.q.type === 'year' && pick === undefined) pick = 1980; }
+    shownKey = key;
+    main.className = '';
+    ({ lobby, intro, question: locked ? lockedPage : question, reveal, race, final }[S.phase])();
+    if (newQuestion) scrollTo(0, 0);
+  }
+  const w = $('#worth'); if (w && S.q) w.textContent = `Worth ${S.q.worth} points now`;
+  const l = $('#left'); if (l && S.q) l.textContent = S.q.paused ? 'Paused' : `${Math.ceil(S.q.remaining / 1000)} seconds left`;
+}
+
+function joinPage() {
+  if (shownKey !== 'join') {
+    shownKey = 'join';
+    $('#top').innerHTML = '<b>Needle Drop</b>';
+    main.className = '';
+    main.innerHTML = `<h1>Join the game</h1>
+      <div><label for="name">Team name</label><p>If you’re sharing this phone, use both names.</p><input id="name" type="text" maxlength="22" autocomplete="off"></div>
+      <div><label>Pick your record</label></div>
+      <div class="looks">${LOOKS.map((l, i) => `<button type="button" data-look="${i}" aria-label="${l.name}">${recordArt(i)}</button>`).join('')}</div>
+      <p class="err" id="err" role="alert"></p>
+      <div class="dock"><button class="btn main" id="join">Join the game</button></div>
+      <div id="rejoin"></div>`;
+    main.querySelectorAll('[data-look]').forEach(b => b.onclick = () => { look = +b.dataset.look; joinPage(); });
+    const go = async () => {
+      if (sending) return; sending = true;
+      try { const r = await post('join', { name: $('#name').value, look }); if (r.error) $('#err').textContent = r.error; else { remember(r.id); keepAwake(); await poll(); } } catch { $('#err').textContent = 'That didn’t get through. Check the phone is online and try again.'; }
+      sending = false;
+    };
+    $('#join').onclick = go; $('#name').onkeydown = e => { if (e.key === 'Enter') go(); };
+  }
+  // From here on, only touch what changed: redrawing the form would close the phone's keyboard.
+  const taken = i => S.teams.some(t => t.look === i);
+  if (look === null || taken(look)) look = LOOKS.findIndex((_, i) => !taken(i));
+  main.querySelectorAll('[data-look]').forEach(b => { b.disabled = taken(+b.dataset.look); b.setAttribute('aria-pressed', +b.dataset.look === look); });
+  const quiet = S.teams.filter(t => t.away).map(t => t.name), box = $('#rejoin');
+  if (box.dataset.names !== quiet.join('\n')) {
+    box.dataset.names = quiet.join('\n');
+    box.innerHTML = quiet.length ? `<h2>Already playing?</h2><p style="margin:.5rem 0 1rem">Tap your team to carry on where you left off.</p><div class="list">${quiet.map(n => `<button class="btn" data-rejoin="${esc(n)}">${esc(n)}</button>`).join('')}</div>` : '';
+    box.querySelectorAll('[data-rejoin]').forEach(b => b.onclick = async () => { try { const r = await post('rejoin', { name: b.dataset.rejoin }); if (r.error) $('#err').textContent = r.error; else { remember(r.id); poll(); } } catch { $('#err').textContent = 'That didn’t get through. Try again.'; } });
+  }
+}
+
+function lobby() {
+  main.classList.add('centre');
+  main.innerHTML = `${recordArt(S.me.look)}<h1>You’re in</h1><p>The game starts on the TV when everyone has joined.</p>`;
+}
+
+function intro() {
+  const j = S.teams.length && S.me.jokerUsed, now = S.teams.find(t => t.name === S.me.name)?.joker;
+  main.innerHTML = `<p>Round ${S.round.number} of ${S.round.of}</p><h1>${esc(S.round.name)}</h1><p>${esc(S.round.how)}</p>
+    ${S.round.double ? `<p><b>Double points for everyone.</b> ${j ? 'You’ve already used your joker, but this round counts double anyway.' : 'You don’t need your joker: this round counts double anyway.'}</p>` : now ? `<div class="dock"><p style="margin-bottom:.7rem"><b>Joker played.</b> Your points count double this round.</p><button class="btn" id="joker">Take it back</button></div>`
+      : j ? '<p>You’ve already used your joker.</p>'
+      : `<div class="dock"><p style="margin-bottom:.7rem">${S.round.lastJoker ? '<b>Last chance to play your joker.</b> It doubles your points for this round.' : 'You have one joker. It doubles your points for a whole round.'}</p><button class="btn" id="joker">Play our joker on this round</button></div>`}`;
+  if ($('#joker')) $('#joker').onclick = async () => { await post('joker', { on: !now }).catch(() => {}); poll(); };
+}
+
+const letter = i => 'ABCDEF'[i];
+function question() {
+  const q = S.q;
+  const head = `<div><h2>${esc(q.quote || q.ask)}</h2><p style="margin-top:.4rem"><span id="left" class="num"></span>${q.play === 'blink' ? '<br><b id="worth"></b>' : ''}</p></div>`;
+  let body;
+  if (q.type === 'year') {
+    body = `<p>${esc(q.song.title)}, ${esc(q.song.artist)}</p><div class="big num year" id="yr">${pick}</div>
+      <div class="steps">${[-10, -1, 1, 10].map(n => `<button class="btn" data-step="${n}" aria-label="${n > 0 ? 'Forward' : 'Back'} ${Math.abs(n)} years">${n > 0 ? '+' : '−'}${Math.abs(n)}</button>`).join('')}</div>
+      <div><input type="range" id="slide" min="1935" max="2026" value="${pick}" aria-label="Year"><div class="ends"><span>1935</span><span>2026</span></div></div>`;
+  } else {
+    body = `<div class="list ${q.options.length > 4 || q.type === 'order' ? 'ordering' : ''}">${q.options.map((o, i) => `<button class="strip k${i}" data-i="${i}" aria-pressed="false"><span class="key">${letter(i)}</span><span class="txt">${esc(o)}</span></button>`).join('')}</div>`;
+  }
+  main.innerHTML = head + body + '<div class="dock"><button class="btn main" id="lock">Lock it in</button></div>';
+  const save = () => post('draft', { a: pick }).catch(() => {});
+  const draw = () => {
+    const btn = $('#lock');
+    if (q.type === 'year') { $('#yr').textContent = pick; $('#slide').value = pick; return; }
+    main.querySelectorAll('.strip').forEach(b => {
+      const i = +b.dataset.i, at = q.type === 'order' ? pick.indexOf(i) : -1;
+      const on = q.type === 'order' ? at >= 0 : pick === i;
+      b.setAttribute('aria-pressed', on);
+      b.firstChild.textContent = at >= 0 ? at + 1 : letter(i);
+    });
+    btn.disabled = q.type === 'order' ? pick.length < 4 : pick === undefined;
+    btn.textContent = !btn.disabled ? 'Lock it in' : q.type === 'order' ? (pick.length ? `Tap number ${pick.length + 1}` : 'Tap the oldest first') : 'Pick an answer';
+  };
+  if (q.type === 'year') {
+    let t; const set = y => { pick = Math.max(1935, Math.min(2026, y)); draw(); clearTimeout(t); t = setTimeout(save, 250); };
+    main.querySelectorAll('[data-step]').forEach(b => b.onclick = () => set(pick + +b.dataset.step));
+    $('#slide').oninput = e => set(+e.target.value);
+  } else main.querySelectorAll('.strip').forEach(b => b.onclick = () => {
+    const i = +b.dataset.i;
+    if (q.type === 'order') { pick = pick.includes(i) ? pick.filter(x => x !== i) : [...pick, i]; post('draft', { a: pick.length === 4 ? pick : null }).catch(() => {}); } else { pick = i; save(); }
+    draw();
+  });
+  $('#lock').onclick = async () => {
+    if (sending) return; sending = true; $('#lock').textContent = 'Sending…';
+    try { await post('lock', { a: pick }); await poll(); await poll(); if ($('#lock')) $('#lock').textContent = 'Lock it in'; } catch { $('#lock').textContent = 'That didn’t send. Tap to try again'; }
+    sending = false;
+  };
+  draw();
+}
+
+function answerText(a) {
+  const q = S.q;
+  if (a === undefined || a === null) return 'No answer';
+  if (q.type === 'order') return a.map((i, n) => `${n + 1}. ${esc(q.options[i])}`).join('<br>');
+  return esc(q.type === 'year' ? a : q.options[a]);
+}
+function lockedPage() {
+  main.innerHTML = `<h1>Locked in</h1><div class="picked">${answerText(S.me.lock)}</div><p class="num" id="left"></p><div class="dock"><button class="btn" id="un">Change our answer</button></div>`;
+  $('#un').onclick = async () => { await post('unlock').catch(() => {}); poll(); };
+}
+
+function reveal() {
+  const r = S.results && S.results.mine, q = S.q;
+  if (!r) { main.innerHTML = '<h1>You’re in</h1><p>You’ll play from the next question.</p>'; return; }
+  main.classList.add('centre', r.points ? 'good' : 'bad');
+  const right = q.type === 'order' ? answerText(q.answer) : q.type === 'year' ? q.answer : esc(q.options[q.answer]);
+  const say = r.none ? 'No answer sent' : q.type === 'year' ? (r.off === 0 ? 'Spot on' : `${r.off} ${r.off === 1 ? 'year' : 'years'} out`)
+    : q.type === 'order' ? `${r.right} of 4 in the right place` : r.near ? 'Very close' : r.good ? 'Correct' : 'Not that one';
+  main.innerHTML = `${recordArt(S.me.look, r.points ? '' : 'sad')}<h1>${say}</h1><div class="big num points">+${r.points}</div>${r.joker && r.points ? '<p>Doubled by your joker</p>' : ''}${r.points && r.good && !r.near && q.type === 'choice' ? '' : `<div class="picked">${right}</div>`}`;
+}
+
+function place() { const sc = S.teams.map(t => t.score); return 1 + sc.filter(x => x > S.me.score).length; }
+const ord = n => n + (n % 10 === 1 && n !== 11 ? 'st' : n % 10 === 2 && n !== 12 ? 'nd' : n % 10 === 3 && n !== 13 ? 'rd' : 'th');
+function race() { main.classList.add('centre'); main.innerHTML = `${recordArt(S.me.look)}<h1>${ord(place())} place</h1><p class="num" style="font-size:1.4rem">${S.me.score} points</p>`; }
+function final() { main.classList.add('centre'); main.innerHTML = `${recordArt(S.me.look)}<h1>That’s the game</h1><p>The winners are on the TV.</p>`; }
+</script>
+</body>
+</html>

@@ -1,0 +1,23 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<title>Needle Drop</title>
+<link rel="stylesheet" href="base.css">
+<link rel="stylesheet" href="tv.css">
+</head>
+<body>
+<canvas id="air"></canvas>
+<main id="main"></main>
+<div id="sound" hidden>Press space to turn the sound on</div>
+<div id="bar">
+  <button data-do="next">Next <kbd>space</kbd></button><button data-do="pause">Pause <kbd>P</kbd></button><button data-do="more">15 more seconds <kbd>T</kbd></button><button data-do="replay">Play it again <kbd>R</kbd></button><button data-do="full">Full screen <kbd>F</kbd></button><button data-do="join">Join code <kbd>J</kbd></button><button data-do="setup">Settings <kbd>S</kbd></button>
+</div>
+<div id="panel" hidden></div>
+<script src="vendor/d3-array.min.js"></script>
+<script src="vendor/d3-geo.min.js"></script>
+<script src="records.js"></script>
+<script src="tv-sound.js"></script>
+<script src="tv.js"></script>
+</body>
+</html>

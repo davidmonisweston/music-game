@@ -1,0 +1,23 @@
+{
+  "name": "needle-drop",
+  "version": "1.0.0",
+  "private": true,
+  "description": "A Christmas music game: one TV, everyone's phones",
+  "scripts": {
+    "fetch": "node fetch-audio.js",
+    "trial": "node server.js --trial --tunnel --open",
+    "trial2": "node server.js --trial2 --tunnel --open",
+    "start": "node server.js --tunnel --open",
+    "start:local": "node server.js"
+  },
+  "dependencies": {
+    "@fontsource/atkinson-hyperlegible": "^5.3.1",
+    "@fontsource/bowlby-one": "^5.3.1",
+    "@fontsource/gloock": "^5.3.1",
+    "d3-array": "^3.2.5",
+    "d3-geo": "^3.1.2",
+    "qrcode": "^1.5.4",
+    "topojson-client": "^3.1.0",
+    "world-atlas": "^2.0.2"
+  }
+}
