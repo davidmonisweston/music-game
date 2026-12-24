@@ -1,0 +1,7 @@
+node_modules/
+media/*
+!media/say-*.mp3
+bin/
+state*.json
+state*.json.tmp
+__pycache__/
